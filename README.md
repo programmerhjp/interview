@@ -204,3 +204,24 @@ OpenAPI：`/v3/api-docs`，Swagger UI：`/swagger-ui.html`（当前只用于开�
 - 入站只开放 TCP 18080（备用 8088），不要开放 5432、8080、80。
 - Docker Hub 直连可能超时。服务器安装 Docker 后需要配置云厂商镜像加速，或从本地 `docker save` 导入 `nginx:stable-alpine`、`postgres:16-alpine`、`eclipse-temurin:21-jre-jammy` 与应用镜像。
 - 服务器只运行 `nginx + app + postgres` 三个容器，Compose 已收紧 PostgreSQL 与 JVM 内存参数。
+
+### 服务器离线镜像部署
+
+本地先导出镜像（只需要运行所需的三个镜像，`eclipse-temurin` 仅用于本地构建）：
+
+```powershell
+docker save -o followup-desk-images.tar nginx:stable-alpine postgres:16-alpine followup-desk-app:latest
+```
+
+把镜像 tar、`docker-compose.server.yml`、`nginx/default.conf`、`.env.example` 和两个前端 `dist` 目录传到服务器后：
+
+```bash
+docker load -i followup-desk-images.tar
+cd /opt/followup-desk
+cp .env.example .env
+# 编辑 .env，设置 POSTGRES_PASSWORD
+docker compose -f docker-compose.server.yml up -d
+docker compose -f docker-compose.server.yml ps
+```
+
+服务器方案不包含 `build`，完全依赖已导入的本地镜像。

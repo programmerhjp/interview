@@ -1,0 +1,58 @@
+# Offline server compose: requires nginx:stable-alpine, postgres:16-alpine,
+# and followup-desk-app:latest to be loaded on the server first.
+services:
+  nginx:
+    image: nginx:stable-alpine
+    ports:
+      - "18080:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./frontend/apps/nurse-web/dist:/usr/share/nginx/html/nurse:ro
+      - ./frontend/apps/patient-mobile/dist:/usr/share/nginx/html/m:ro
+    depends_on:
+      - app
+    mem_limit: 64m
+    restart: unless-stopped
+
+  app:
+    image: followup-desk-app:latest
+    environment:
+      SPRING_PROFILES_ACTIVE: prod,demo
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/followup
+      SPRING_DATASOURCE_USERNAME: followup
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      DEMO_PASSWORD: ${DEMO_PASSWORD}
+      DEMO_ROLE_SWITCH_ENABLED: ${DEMO_ROLE_SWITCH_ENABLED:-true}
+      JAVA_OPTS: "-Xms128m -Xmx384m -XX:MaxMetaspaceSize=160m -Duser.timezone=UTC"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    mem_limit: 640m
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: followup
+      POSTGRES_USER: followup
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=30
+      - -c
+      - work_mem=4MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U followup -d followup"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    mem_limit: 640m
+    restart: unless-stopped
+
+volumes:
+  pgdata:

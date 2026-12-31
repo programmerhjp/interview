@@ -6,7 +6,6 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.followup.audit.AuditService;
 import com.followup.common.ApiException;
 import com.followup.iam.ActorPrincipal;
-import com.followup.patient.AccessService;
 import com.followup.patient.CareEpisode;
 import com.followup.patient.CareEpisodeMapper;
 import com.followup.patient.Patient;
@@ -20,6 +19,7 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -36,7 +36,6 @@ public class CaseService {
     private final FollowupTaskMapper taskMapper;
     private final QuestionnaireSubmissionMapper submissionMapper;
     private final HandlingRecordMapper handlingRecordMapper;
-    private final AccessService accessService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -48,7 +47,6 @@ public class CaseService {
             FollowupTaskMapper taskMapper,
             QuestionnaireSubmissionMapper submissionMapper,
             HandlingRecordMapper handlingRecordMapper,
-            AccessService accessService,
             AuditService auditService,
             ObjectMapper objectMapper,
             Clock clock
@@ -59,7 +57,6 @@ public class CaseService {
         this.taskMapper = taskMapper;
         this.submissionMapper = submissionMapper;
         this.handlingRecordMapper = handlingRecordMapper;
-        this.accessService = accessService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -82,25 +79,9 @@ public class CaseService {
 
         Map<String, Object> result = new LinkedHashMap<>();
         result.put("case", caseMap(context.followupCase()));
-        result.put("patient", patient == null ? null : Map.of(
-                "id", patient.getId(),
-                "patientNo", patient.getPatientNo(),
-                "name", patient.getName(),
-                "phoneMasked", patient.getPhoneMasked()
-        ));
-        result.put("episode", Map.of(
-                "id", context.episode().getId(),
-                "episodeNo", context.episode().getEpisodeNo(),
-                "deptName", context.episode().getDeptName(),
-                "dischargeDate", context.episode().getDischargeDate(),
-                "status", context.episode().getStatus()
-        ));
-        result.put("task", task == null ? null : Map.of(
-                "id", task.getId(),
-                "nodeCode", task.getNodeCode(),
-                "title", task.getTitle(),
-                "status", task.getStatus()
-        ));
+        result.put("patient", patient == null ? null : patientMap(patient));
+        result.put("episode", episodeMap(context.episode()));
+        result.put("task", task == null ? null : taskMap(task));
         result.put("submission", submission == null ? null : submissionMap(submission));
         result.put("handlingRecords", handlingRecords.stream().map(this::handlingMap).toList());
         return result;
@@ -210,11 +191,57 @@ public class CaseService {
             throw ApiException.notFound("异常事项不存在");
         }
         CareEpisode episode = episodeMapper.selectById(followupCase.getEpisodeId());
-        accessService.requireCaseAccess(actor, followupCase, episode);
         if (episode == null) {
             throw ApiException.notFound("就诊周期不存在");
         }
+        assertCaseAccess(actor, followupCase, episode);
         return new CaseContext(followupCase, episode);
+    }
+
+    private void assertCaseAccess(ActorPrincipal actor, FollowupCase followupCase, CareEpisode episode) {
+        if (actor == null || !actor.isStaff()) {
+            throw ApiException.forbidden("仅医护人员可访问");
+        }
+        if (!Objects.equals(actor.getOrgId(), followupCase.getOrgId())
+                || !Objects.equals(actor.getOrgId(), episode.getOrgId())) {
+            throw ApiException.forbidden("无权访问该异常事项");
+        }
+        if (actor.isAdminOrHead()) {
+            return;
+        }
+        if (!Objects.equals(actor.getStaffId(), followupCase.getAssigneeId())
+                && !Objects.equals(actor.getStaffId(), episode.getPrimaryNurseId())) {
+            throw ApiException.forbidden("无权访问该异常事项");
+        }
+    }
+
+    private Map<String, Object> patientMap(Patient patient) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", patient.getId());
+        map.put("patientNo", patient.getPatientNo());
+        map.put("name", patient.getName());
+        map.put("phoneMasked", patient.getPhoneMasked());
+        return map;
+    }
+
+    private Map<String, Object> episodeMap(CareEpisode episode) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", episode.getId());
+        map.put("episodeNo", episode.getEpisodeNo());
+        map.put("deptName", episode.getDeptName());
+        map.put("diagnosisTag", episode.getDiagnosisTag());
+        map.put("dischargeDate", episode.getDischargeDate());
+        map.put("status", episode.getStatus());
+        return map;
+    }
+
+    private Map<String, Object> taskMap(FollowupTask task) {
+        Map<String, Object> map = new LinkedHashMap<>();
+        map.put("id", task.getId());
+        map.put("nodeCode", task.getNodeCode());
+        map.put("title", task.getTitle());
+        map.put("status", task.getStatus());
+        return map;
     }
 
     private Map<String, Object> caseMap(FollowupCase followupCase) {

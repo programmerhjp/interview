@@ -7,6 +7,8 @@ import com.followup.ai.AsyncAiDispatcher;
 import com.followup.audit.AuditService;
 import com.followup.clinicalcase.FollowupCase;
 import com.followup.clinicalcase.FollowupCaseMapper;
+import com.followup.clinicalcase.HandlingRecord;
+import com.followup.clinicalcase.HandlingRecordMapper;
 import com.followup.common.ApiException;
 import com.followup.common.TimeZones;
 import com.followup.iam.ActorPrincipal;
@@ -18,13 +20,13 @@ import com.followup.rule.RuleEvaluator;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -38,12 +40,14 @@ public class PatientTaskService {
     private final PatientObservationMapper observationMapper;
     private final CareEpisodeMapper episodeMapper;
     private final FollowupCaseMapper caseMapper;
+    private final HandlingRecordMapper handlingRecordMapper;
     private final FormValidator formValidator;
     private final RuleEvaluator ruleEvaluator;
     private final AsyncAiDispatcher asyncAiDispatcher;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
+    private final JdbcTemplate jdbcTemplate;
 
     public PatientTaskService(
             FollowupTaskMapper taskMapper,
@@ -51,36 +55,42 @@ public class PatientTaskService {
             PatientObservationMapper observationMapper,
             CareEpisodeMapper episodeMapper,
             FollowupCaseMapper caseMapper,
+            HandlingRecordMapper handlingRecordMapper,
             FormValidator formValidator,
             RuleEvaluator ruleEvaluator,
             AsyncAiDispatcher asyncAiDispatcher,
             AuditService auditService,
             ObjectMapper objectMapper,
-            Clock clock
+            Clock clock,
+            JdbcTemplate jdbcTemplate
     ) {
         this.taskMapper = taskMapper;
         this.submissionMapper = submissionMapper;
         this.observationMapper = observationMapper;
         this.episodeMapper = episodeMapper;
         this.caseMapper = caseMapper;
+        this.handlingRecordMapper = handlingRecordMapper;
         this.formValidator = formValidator;
         this.ruleEvaluator = ruleEvaluator;
         this.asyncAiDispatcher = asyncAiDispatcher;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.clock = clock;
+        this.jdbcTemplate = jdbcTemplate;
     }
 
     public List<TaskDtos.PatientTaskView> today(ActorPrincipal actor) {
         requirePatient(actor);
-        LocalDate tomorrow = LocalDate.now(clock.withZone(TimeZones.BUSINESS)).plusDays(1);
-        java.time.Instant tomorrowEnd = tomorrow.atTime(LocalTime.of(23, 59, 59))
-                .atZone(TimeZones.BUSINESS)
+        // The Day 1 contract includes today and tomorrow (<= tomorrow 23:59:59 +08:00).
+        // Use the start of the day after tomorrow as an exclusive upper bound.
+        LocalDate today = LocalDate.now(clock.withZone(TimeZones.BUSINESS));
+        java.time.Instant dayAfterTomorrowStart = today.plusDays(2)
+                .atStartOfDay(TimeZones.BUSINESS)
                 .toInstant();
         List<FollowupTask> tasks = taskMapper.selectList(Wrappers.<FollowupTask>lambdaQuery()
                 .eq(FollowupTask::getPatientId, actor.getPatientId())
                 .in(FollowupTask::getStatus, "PENDING", "OVERDUE")
-                .le(FollowupTask::getDueAt, tomorrowEnd)
+                .lt(FollowupTask::getDueAt, dayAfterTomorrowStart)
                 .orderByAsc(FollowupTask::getDueAt));
         return tasks.stream()
                 .sorted(Comparator
@@ -139,9 +149,11 @@ public class PatientTaskService {
         if (!actor.getPatientId().equals(task.getPatientId())) {
             throw ApiException.forbidden("无权提交该任务");
         }
+        boolean wasOverdue = "OVERDUE".equals(task.getStatus());
 
         String idempotencyKey = normalizeKey(request.idempotencyKey());
         if (idempotencyKey != null) {
+            acquireIdempotencyLock(idempotencyKey);
             QuestionnaireSubmission existing = submissionMapper.selectOne(
                     Wrappers.<QuestionnaireSubmission>lambdaQuery()
                             .eq(QuestionnaireSubmission::getIdempotencyKey, idempotencyKey)
@@ -151,6 +163,12 @@ public class PatientTaskService {
                 if (!actor.getPatientId().equals(existing.getPatientId())) {
                     throw ApiException.conflict("幂等键已被占用");
                 }
+                if (!taskId.equals(existing.getTaskId())) {
+                    throw ApiException.conflict("幂等键已用于其他任务");
+                }
+                // The task was read before waiting for the advisory lock. Reload it so a
+                // concurrent first request that just completed the task is reflected here.
+                FollowupTask currentTask = taskMapper.selectById(taskId);
                 FollowupCase existingCase = caseMapper.selectOne(
                         Wrappers.<FollowupCase>lambdaQuery()
                                 .eq(FollowupCase::getSourceSubmissionId, existing.getId())
@@ -160,7 +178,7 @@ public class PatientTaskService {
                 return new TaskDtos.SubmitResponse(
                         existing.getId(),
                         taskId,
-                        task.getStatus(),
+                        currentTask == null ? task.getStatus() : currentTask.getStatus(),
                         existing.getRulePriority(),
                         Boolean.TRUE.equals(existing.getNeedsFollowup()),
                         existingCase == null ? null : existingCase.getId(),
@@ -229,6 +247,9 @@ public class PatientTaskService {
             newCase.setOpenedAt(now);
             newCase.setUpdatedAt(now);
             caseMapper.insert(newCase);
+        }
+        if (wasOverdue) {
+            closeOverdueCases(task, episode, submission.getId(), now);
         }
 
         auditService.log(actor, "TASK_SUBMIT", "TASK", task.getId(), Map.of(
@@ -319,6 +340,53 @@ public class PatientTaskService {
     private void requirePatient(ActorPrincipal actor) {
         if (actor == null || !actor.isPatient()) {
             throw ApiException.forbidden("仅患者可访问");
+        }
+    }
+
+    private void acquireIdempotencyLock(String idempotencyKey) {
+        // Use a business prefix so advisory lock hashes cannot collide with other features
+        // (for example a future demo_reset lock).
+        jdbcTemplate.query(
+                "select pg_advisory_xact_lock(hashtextextended(?, 0))",
+                ps -> ps.setString(1, "submit_idem:" + idempotencyKey),
+                rs -> null
+        );
+    }
+
+    private void closeOverdueCases(
+            FollowupTask task,
+            CareEpisode episode,
+            Long submissionId,
+            java.time.Instant now
+    ) {
+        List<FollowupCase> overdueCases = caseMapper.selectList(
+                Wrappers.<FollowupCase>lambdaQuery()
+                        .eq(FollowupCase::getSourceTaskId, task.getId())
+                        .eq(FollowupCase::getTriggerSource, "OVERDUE")
+                        .ne(FollowupCase::getStatus, "RESOLVED")
+        );
+        for (FollowupCase followupCase : overdueCases) {
+            String previousStatus = followupCase.getStatus();
+            followupCase.setStatus("RESOLVED");
+            followupCase.setClosedAt(now);
+            followupCase.setUpdatedAt(now);
+            caseMapper.updateById(followupCase);
+
+            HandlingRecord record = new HandlingRecord();
+            record.setOrgId(followupCase.getOrgId());
+            record.setCaseId(followupCase.getId());
+            record.setAction("CLOSED");
+            record.setResultNote("【系统自动关闭】患者已补交完成任务，系统自动关闭逾期提醒");
+            record.setCreatedBy(episode.getPrimaryNurseId());
+            record.setCreatedAt(now);
+            handlingRecordMapper.insert(record);
+
+            auditService.logSystem("OVERDUE_AUTO_CLOSE", "CASE", followupCase.getId(), Map.of(
+                    "taskId", task.getId(),
+                    "submissionId", submissionId,
+                    "previousStatus", previousStatus,
+                    "handlingRecordId", record.getId()
+            ));
         }
     }
 

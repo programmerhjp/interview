@@ -3,3 +3,9 @@ logging:
     root: INFO
     com.followup: INFO
     org.springframework.security: WARN
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

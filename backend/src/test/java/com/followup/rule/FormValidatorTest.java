@@ -52,6 +52,17 @@ class FormValidatorTest {
         validator.validate(schema, answers);
     }
 
+    @Test
+    void noneCannotBeCombinedWithOtherSymptoms() {
+        JsonNode answers = read("""
+                {"temperature":36.8,"symptoms":["none","bleeding"]}
+                """);
+
+        assertThatThrownBy(() -> validator.validate(schema, answers))
+                .isInstanceOf(ApiException.class)
+                .hasMessageContaining("无明显不适");
+    }
+
     private JsonNode read(String json) {
         try {
             return objectMapper.readTree(json);

@@ -68,10 +68,17 @@ public class FormValidator {
             throw ApiException.badRequest(label + "至少选择一项");
         }
         Set<String> allowed = optionValues(field);
+        boolean containsNone = false;
         for (JsonNode item : value) {
             if (!item.isTextual() || !allowed.contains(item.asText())) {
                 throw ApiException.badRequest(label + "包含不合法选项");
             }
+            if ("none".equals(item.asText())) {
+                containsNone = true;
+            }
+        }
+        if (containsNone && value.size() > 1) {
+            throw ApiException.badRequest("“无明显不适”不能与其他症状同时选择");
         }
     }
 

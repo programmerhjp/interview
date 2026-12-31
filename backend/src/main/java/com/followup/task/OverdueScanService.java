@@ -1,43 +1,48 @@
 package com.followup.task;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.followup.audit.AuditService;
-import com.followup.clinicalcase.FollowupCase;
-import com.followup.clinicalcase.FollowupCaseMapper;
 import com.followup.patient.CareEpisode;
 import com.followup.patient.CareEpisodeMapper;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.function.Function;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class OverdueScanService {
 
+    private static final Logger log = LoggerFactory.getLogger(OverdueScanService.class);
+
     private final FollowupTaskMapper taskMapper;
-    private final FollowupCaseMapper caseMapper;
     private final CareEpisodeMapper episodeMapper;
-    private final AuditService auditService;
+    private final OverdueTransitionService overdueTransitionService;
+    private final TransactionTemplate transactionTemplate;
     private final Clock clock;
 
     public OverdueScanService(
             FollowupTaskMapper taskMapper,
-            FollowupCaseMapper caseMapper,
             CareEpisodeMapper episodeMapper,
-            AuditService auditService,
+            OverdueTransitionService overdueTransitionService,
+            PlatformTransactionManager transactionManager,
             Clock clock
     ) {
         this.taskMapper = taskMapper;
-        this.caseMapper = caseMapper;
         this.episodeMapper = episodeMapper;
-        this.auditService = auditService;
+        this.overdueTransitionService = overdueTransitionService;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.clock = clock;
     }
 
     @Scheduled(fixedDelayString = "${app.overdue-scan-ms:300000}")
-    @Transactional
     public void scanOverdue() {
         java.time.Instant now = clock.instant();
         List<FollowupTask> pending = taskMapper.selectList(Wrappers.<FollowupTask>lambdaQuery()
@@ -45,44 +50,40 @@ public class OverdueScanService {
                 .lt(FollowupTask::getDueAt, now)
                 .orderByAsc(FollowupTask::getDueAt)
                 .last("LIMIT 200"));
-        for (FollowupTask task : pending) {
-            task.setStatus("OVERDUE");
-            task.setUpdatedAt(now);
-            taskMapper.updateById(task);
-
-            Long existing = caseMapper.selectCount(Wrappers.<FollowupCase>lambdaQuery()
-                    .eq(FollowupCase::getSourceTaskId, task.getId())
-                    .eq(FollowupCase::getTriggerSource, "OVERDUE")
-                    .ne(FollowupCase::getStatus, "RESOLVED"));
-            if (existing != null && existing > 0) {
-                continue;
-            }
-            CareEpisode episode = episodeMapper.selectById(task.getEpisodeId());
-            if (episode == null) {
-                continue;
-            }
-            FollowupCase followupCase = new FollowupCase();
-            followupCase.setOrgId(task.getOrgId());
-            followupCase.setDeptId(episode.getDeptId());
-            followupCase.setEpisodeId(task.getEpisodeId());
-            followupCase.setPatientId(task.getPatientId());
-            followupCase.setSourceTaskId(task.getId());
-            followupCase.setTriggerSource("OVERDUE");
-            followupCase.setTitle(truncate("任务逾期未完成：" + task.getTitle(), 128));
-            followupCase.setPriority("MEDIUM");
-            followupCase.setStatus("OPEN");
-            followupCase.setAssigneeId(episode.getPrimaryNurseId());
-            followupCase.setAiReviewStatus("NONE");
-            followupCase.setOpenedAt(now);
-            followupCase.setUpdatedAt(now);
-            caseMapper.insert(followupCase);
-            auditService.logSystem("TASK_OVERDUE", "TASK", task.getId(), Map.of(
-                    "caseId", followupCase.getId()
-            ));
+        if (pending.isEmpty()) {
+            return;
         }
-    }
-
-    private String truncate(String value, int max) {
-        return value.length() <= max ? value : value.substring(0, max);
+        Set<Long> episodeIds = pending.stream()
+                .map(FollowupTask::getEpisodeId)
+                .collect(Collectors.toSet());
+        Map<Long, CareEpisode> episodes = episodeMapper.selectBatchIds(episodeIds).stream()
+                .collect(Collectors.toMap(CareEpisode::getId, Function.identity()));
+        for (FollowupTask task : pending) {
+            CareEpisode episode = episodes.get(task.getEpisodeId());
+            if (episode == null) {
+                log.warn("Skip overdue task {} because episode {} is missing",
+                        task.getId(), task.getEpisodeId());
+                continue;
+            }
+            try {
+                transactionTemplate.executeWithoutResult(status -> {
+                    // Re-read inside the per-task transaction so a stale scan snapshot cannot
+                    // overwrite a concurrent patient submission or duplicate another scan.
+                    FollowupTask current = taskMapper.selectById(task.getId());
+                    if (current == null
+                            || !"PENDING".equals(current.getStatus())
+                            || !current.getDueAt().isBefore(now)) {
+                        return;
+                    }
+                    overdueTransitionService.markOverdue(current, episode, now);
+                });
+            } catch (DataIntegrityViolationException exception) {
+                log.warn("Skip overdue task {} after data conflict: {}",
+                        task.getId(), exception.getMessage());
+            } catch (RuntimeException exception) {
+                log.warn("Overdue task {} failed and will be retried next scan: {}",
+                        task.getId(), exception.getMessage());
+            }
+        }
     }
 }

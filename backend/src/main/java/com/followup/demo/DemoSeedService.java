@@ -239,6 +239,12 @@ public class DemoSeedService {
         SeedSubmission submission = submit(plan.tasks().get("D1_SYMPTOM"), json("""
                 {"temperature":38.5,"painScore":6,"symptoms":["bleeding"],"medicationAdherence":"yes"}
                 """), "伤口有点渗液，感觉有些发热。", "SKIPPED");
+        submit(plan.tasks().get("D3_CHECKIN"), json("""
+                {"temperature":36.6,"bpSys":122,"bpDia":78,"weight":61.0}
+                """), null, "SKIPPED");
+        submit(plan.tasks().get("D7_REVIEW"), json("""
+                {"temperature":36.7,"painScore":2,"recoveryFeel":"good","symptoms":["none"]}
+                """), null, "SKIPPED");
         FollowupCase followupCase = createRuleCase(submission, episode, "RESOLVED", null);
         Instant openedAt = followupCase.getOpenedAt();
         createHandling(followupCase, "CONTACTED", "已电话联系患者本人，核对体温及伤口情况。",

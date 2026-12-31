@@ -2,6 +2,7 @@ package com.followup.task;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 
 public final class TaskDtos {
@@ -12,6 +13,7 @@ public final class TaskDtos {
     public record SubmitRequest(
             String idempotencyKey,
             @NotNull(message = "answers 不能为空") JsonNode answers,
+            @Size(max = 2000, message = "留言内容不能超过 2000 字")
             String freeText
     ) {
     }

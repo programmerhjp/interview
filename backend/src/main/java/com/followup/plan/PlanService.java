@@ -11,14 +11,14 @@ import com.followup.patient.AccessService;
 import com.followup.patient.CareEpisode;
 import com.followup.task.FollowupTask;
 import com.followup.task.FollowupTaskMapper;
+import com.followup.task.OverdueTransitionService;
 import com.followup.template.FollowupTemplate;
 import com.followup.template.FollowupTemplateMapper;
 import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import org.springframework.stereotype.Service;
@@ -31,6 +31,7 @@ public class PlanService {
     private final FollowupTemplateMapper templateMapper;
     private final FollowupPlanMapper planMapper;
     private final FollowupTaskMapper taskMapper;
+    private final OverdueTransitionService overdueTransitionService;
     private final AuditService auditService;
     private final ObjectMapper objectMapper;
     private final Clock clock;
@@ -40,6 +41,7 @@ public class PlanService {
             FollowupTemplateMapper templateMapper,
             FollowupPlanMapper planMapper,
             FollowupTaskMapper taskMapper,
+            OverdueTransitionService overdueTransitionService,
             AuditService auditService,
             ObjectMapper objectMapper,
             Clock clock
@@ -48,6 +50,7 @@ public class PlanService {
         this.templateMapper = templateMapper;
         this.planMapper = planMapper;
         this.taskMapper = taskMapper;
+        this.overdueTransitionService = overdueTransitionService;
         this.auditService = auditService;
         this.objectMapper = objectMapper;
         this.clock = clock;
@@ -86,6 +89,7 @@ public class PlanService {
         plan.setCreatedBy(actor.getStaffId());
         planMapper.insert(plan);
 
+        Instant now = clock.instant();
         List<PlanDtos.TaskBrief> taskBriefs = new ArrayList<>();
         for (JsonNode node : nodes) {
             String nodeCode = node.path("nodeCode").asText();
@@ -105,8 +109,11 @@ public class PlanService {
             task.setTitle(node.path("title").asText(nodeCode));
             task.setFormSchemaJsonb(node.toString());
             task.setDueAt(dueAt);
-            task.setStatus(dueAt.isBefore(clock.instant()) ? "OVERDUE" : "PENDING");
+            task.setStatus("PENDING");
             taskMapper.insert(task);
+            if (dueAt.isBefore(now)) {
+                overdueTransitionService.markOverdue(task, episode, now);
+            }
             taskBriefs.add(new PlanDtos.TaskBrief(
                     task.getId(),
                     task.getNodeCode(),

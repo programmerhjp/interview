@@ -22,7 +22,6 @@ import com.followup.task.QuestionnaireSubmissionMapper;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
@@ -90,14 +89,14 @@ public class WorkbenchService {
         Instant now = clock.instant();
         LocalDate today = LocalDate.now(clock.withZone(TimeZones.BUSINESS));
         Instant todayStart = today.atStartOfDay(TimeZones.BUSINESS).toInstant();
-        Instant todayEnd = today.atTime(LocalTime.of(23, 59, 59)).atZone(TimeZones.BUSINESS).toInstant();
+        Instant tomorrowStart = today.plusDays(1).atStartOfDay(TimeZones.BUSINESS).toInstant();
 
         long todayDueCount = tasks.stream()
                 .filter(task -> !"CANCELLED".equals(task.getStatus()))
-                .filter(task -> !task.getDueAt().isBefore(todayStart) && !task.getDueAt().isAfter(todayEnd))
+                .filter(task -> !task.getDueAt().isBefore(todayStart) && task.getDueAt().isBefore(tomorrowStart))
                 .count();
         long todayCompletedCount = tasks.stream()
-                .filter(task -> !task.getDueAt().isBefore(todayStart) && !task.getDueAt().isAfter(todayEnd))
+                .filter(task -> !task.getDueAt().isBefore(todayStart) && task.getDueAt().isBefore(tomorrowStart))
                 .filter(task -> "COMPLETED".equals(task.getStatus()))
                 .count();
         long overdueCount = tasks.stream()
@@ -121,9 +120,15 @@ public class WorkbenchService {
         Map<Long, Patient> patientMap = patientsById(openCases.stream()
                 .map(FollowupCase::getPatientId)
                 .collect(Collectors.toSet()));
+        Map<Long, QuestionnaireSubmission> submissionMap = submissionsByIds(openCases.stream()
+                .map(FollowupCase::getSourceSubmissionId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet()));
         List<CaseDtos.CaseQueueItem> queue = openCases.stream()
                 .map(value -> {
                     Patient patient = patientMap.get(value.getPatientId());
+                    QuestionnaireSubmission submission = value.getSourceSubmissionId() == null
+                            ? null : submissionMap.get(value.getSourceSubmissionId());
                     return new CaseDtos.CaseQueueItem(
                             value.getId(),
                             value.getEpisodeId(),
@@ -135,6 +140,7 @@ public class WorkbenchService {
                             value.getTriggerSource(),
                             value.getStatus(),
                             value.getAiReviewStatus(),
+                            submission == null ? null : submission.getAiStatus(),
                             value.getOpenedAt()
                     );
                 })
@@ -253,6 +259,14 @@ public class WorkbenchService {
                 .collect(Collectors.toMap(QuestionnaireSubmission::getTaskId, Function.identity()));
     }
 
+    private Map<Long, QuestionnaireSubmission> submissionsByIds(Set<Long> ids) {
+        if (ids.isEmpty()) {
+            return Map.of();
+        }
+        return submissionMapper.selectBatchIds(ids).stream()
+                .collect(Collectors.toMap(QuestionnaireSubmission::getId, Function.identity()));
+    }
+
     private Map<Long, List<HandlingRecord>> handlingRecords(List<FollowupCase> cases) {
         if (cases.isEmpty()) {
             return Map.of();
@@ -351,12 +365,15 @@ public class WorkbenchService {
     ) {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", followupCase.getId());
+        map.put("sourceTaskId", followupCase.getSourceTaskId());
+        map.put("sourceSubmissionId", followupCase.getSourceSubmissionId());
         map.put("triggerSource", followupCase.getTriggerSource());
         map.put("title", followupCase.getTitle());
         map.put("priority", followupCase.getPriority());
         map.put("status", followupCase.getStatus());
         map.put("assigneeId", followupCase.getAssigneeId());
         map.put("aiReviewStatus", followupCase.getAiReviewStatus());
+        map.put("aiRejectReason", followupCase.getAiRejectReason());
         map.put("aiResult", readJson(followupCase.getAiResultJsonb()));
         map.put("nextFollowUpAt", followupCase.getNextFollowUpAt());
         map.put("openedAt", followupCase.getOpenedAt());

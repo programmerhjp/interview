@@ -34,6 +34,7 @@ public final class CaseDtos {
             String triggerSource,
             String status,
             String aiReviewStatus,
+            String aiStatus,
             Instant openedAt
     ) {
     }

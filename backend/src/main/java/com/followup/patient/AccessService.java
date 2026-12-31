@@ -1,7 +1,6 @@
 package com.followup.patient;
 
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.followup.clinicalcase.FollowupCase;
 import com.followup.common.ApiException;
 import com.followup.iam.ActorPrincipal;
 import java.util.List;
@@ -51,24 +50,6 @@ public class AccessService {
             return true;
         }
         return Objects.equals(actor.getStaffId(), episode.getPrimaryNurseId());
-    }
-
-    public void requireCaseAccess(ActorPrincipal actor, FollowupCase followupCase, CareEpisode episode) {
-        requireStaff(actor);
-        if (followupCase == null || episode == null) {
-            throw ApiException.notFound("异常事项不存在");
-        }
-        if (!Objects.equals(actor.getOrgId(), followupCase.getOrgId())
-                || !Objects.equals(actor.getOrgId(), episode.getOrgId())) {
-            throw ApiException.forbidden("无权访问该异常事项");
-        }
-        if (actor.isAdminOrHead()) {
-            return;
-        }
-        if (!Objects.equals(actor.getStaffId(), followupCase.getAssigneeId())
-                && !Objects.equals(actor.getStaffId(), episode.getPrimaryNurseId())) {
-            throw ApiException.forbidden("无权访问该异常事项");
-        }
     }
 
     private void requireStaff(ActorPrincipal actor) {

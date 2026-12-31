@@ -142,6 +142,11 @@ public class PatientTaskService {
             TaskDtos.SubmitRequest request
     ) {
         requirePatient(actor);
+        String idempotencyKey = normalizeKey(request.idempotencyKey());
+        if (idempotencyKey != null) {
+            acquireIdempotencyLock(idempotencyKey);
+        }
+
         FollowupTask task = taskMapper.selectById(taskId);
         if (task == null) {
             throw ApiException.notFound("随访任务不存在");
@@ -149,11 +154,8 @@ public class PatientTaskService {
         if (!actor.getPatientId().equals(task.getPatientId())) {
             throw ApiException.forbidden("无权提交该任务");
         }
-        boolean wasOverdue = "OVERDUE".equals(task.getStatus());
 
-        String idempotencyKey = normalizeKey(request.idempotencyKey());
         if (idempotencyKey != null) {
-            acquireIdempotencyLock(idempotencyKey);
             QuestionnaireSubmission existing = submissionMapper.selectOne(
                     Wrappers.<QuestionnaireSubmission>lambdaQuery()
                             .eq(QuestionnaireSubmission::getIdempotencyKey, idempotencyKey)
@@ -166,9 +168,6 @@ public class PatientTaskService {
                 if (!taskId.equals(existing.getTaskId())) {
                     throw ApiException.conflict("幂等键已用于其他任务");
                 }
-                // The task was read before waiting for the advisory lock. Reload it so a
-                // concurrent first request that just completed the task is reflected here.
-                FollowupTask currentTask = taskMapper.selectById(taskId);
                 FollowupCase existingCase = caseMapper.selectOne(
                         Wrappers.<FollowupCase>lambdaQuery()
                                 .eq(FollowupCase::getSourceSubmissionId, existing.getId())
@@ -178,7 +177,7 @@ public class PatientTaskService {
                 return new TaskDtos.SubmitResponse(
                         existing.getId(),
                         taskId,
-                        currentTask == null ? task.getStatus() : currentTask.getStatus(),
+                        task.getStatus(),
                         existing.getRulePriority(),
                         Boolean.TRUE.equals(existing.getNeedsFollowup()),
                         existingCase == null ? null : existingCase.getId(),
@@ -248,9 +247,9 @@ public class PatientTaskService {
             newCase.setUpdatedAt(now);
             caseMapper.insert(newCase);
         }
-        if (wasOverdue) {
-            closeOverdueCases(task, episode, submission.getId(), now);
-        }
+        // Unconditionally close any open OVERDUE case for this task so even a concurrent
+        // OverdueScan that ran right before submission cannot leave a stale OVERDUE case open.
+        closeOverdueCases(task, episode, submission.getId(), now);
 
         auditService.log(actor, "TASK_SUBMIT", "TASK", task.getId(), Map.of(
                 "submissionId", submission.getId(),

@@ -1,0 +1,11 @@
+{
+  "name": "followup-desk-frontend",
+  "private": true,
+  "version": "0.1.0",
+  "packageManager": "pnpm@9.15.4",
+  "scripts": {
+    "build:nurse": "pnpm --filter nurse-web build",
+    "build:patient": "pnpm --filter patient-mobile build",
+    "build": "pnpm build:nurse && pnpm build:patient"
+  }
+}

@@ -1,0 +1,3 @@
+app:
+  demo:
+    role-switch-enabled: ${DEMO_ROLE_SWITCH_ENABLED:true}

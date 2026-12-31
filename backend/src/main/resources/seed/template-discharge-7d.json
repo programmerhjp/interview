@@ -1,0 +1,150 @@
+{
+  "nodes": [
+    {
+      "nodeCode": "D1_SYMPTOM",
+      "offsetDays": 1,
+      "taskType": "QUESTIONNAIRE",
+      "title": "出院第 1 天症状与体征随访",
+      "fields": [
+        {
+          "key": "temperature",
+          "label": "今日最高体温",
+          "type": "number",
+          "unit": "℃",
+          "min": 35.0,
+          "max": 42.5,
+          "required": true
+        },
+        {
+          "key": "painScore",
+          "label": "疼痛评分（0-10）",
+          "type": "number",
+          "unit": "分",
+          "min": 0,
+          "max": 10,
+          "required": true
+        },
+        {
+          "key": "symptoms",
+          "label": "是否出现以下不适（可多选）",
+          "type": "multi_select",
+          "required": true,
+          "options": [
+            { "value": "none", "label": "无明显不适" },
+            { "value": "bleeding", "label": "伤口渗血/渗液" },
+            { "value": "dyspnea", "label": "胸闷/呼吸困难" },
+            { "value": "chest_pain", "label": "胸痛" },
+            { "value": "dizziness", "label": "头晕/乏力" }
+          ]
+        },
+        {
+          "key": "medicationAdherence",
+          "label": "是否按医嘱规律服药",
+          "type": "single_select",
+          "required": true,
+          "options": [
+            { "value": "yes", "label": "完全按医嘱" },
+            { "value": "partial", "label": "偶有漏服" },
+            { "value": "no", "label": "未服药" }
+          ]
+        }
+      ],
+      "allowFreeText": true
+    },
+    {
+      "nodeCode": "D3_CHECKIN",
+      "offsetDays": 3,
+      "taskType": "CHECKIN",
+      "title": "出院第 3 天体征打卡",
+      "fields": [
+        {
+          "key": "temperature",
+          "label": "体温",
+          "type": "number",
+          "unit": "℃",
+          "min": 35.0,
+          "max": 42.5,
+          "required": true
+        },
+        {
+          "key": "bpSys",
+          "label": "收缩压（高压）",
+          "type": "number",
+          "unit": "mmHg",
+          "min": 60,
+          "max": 240,
+          "required": true
+        },
+        {
+          "key": "bpDia",
+          "label": "舒张压（低压）",
+          "type": "number",
+          "unit": "mmHg",
+          "min": 40,
+          "max": 150,
+          "required": true
+        },
+        {
+          "key": "weight",
+          "label": "晨起体重",
+          "type": "number",
+          "unit": "kg",
+          "min": 25,
+          "max": 200,
+          "required": false
+        }
+      ],
+      "allowFreeText": true
+    },
+    {
+      "nodeCode": "D7_REVIEW",
+      "offsetDays": 7,
+      "taskType": "QUESTIONNAIRE",
+      "title": "出院第 7 天康复评估问卷",
+      "fields": [
+        {
+          "key": "temperature",
+          "label": "今日体温",
+          "type": "number",
+          "unit": "℃",
+          "min": 35.0,
+          "max": 42.5,
+          "required": true
+        },
+        {
+          "key": "painScore",
+          "label": "疼痛评分（0-10）",
+          "type": "number",
+          "unit": "分",
+          "min": 0,
+          "max": 10,
+          "required": true
+        },
+        {
+          "key": "recoveryFeel",
+          "label": "整体恢复主观感受",
+          "type": "single_select",
+          "required": true,
+          "options": [
+            { "value": "good", "label": "恢复良好" },
+            { "value": "fair", "label": "一般" },
+            { "value": "poor", "label": "较差/有加重" }
+          ]
+        },
+        {
+          "key": "symptoms",
+          "label": "当前伴随症状",
+          "type": "multi_select",
+          "required": true,
+          "options": [
+            { "value": "none", "label": "无明显不适" },
+            { "value": "bleeding", "label": "伤口渗血/渗液" },
+            { "value": "dyspnea", "label": "胸闷/呼吸困难" },
+            { "value": "chest_pain", "label": "胸痛" }
+          ]
+        }
+      ],
+      "allowFreeText": true
+    }
+  ]
+}

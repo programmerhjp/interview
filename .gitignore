@@ -1,0 +1,28 @@
+# Build output
+backend/target/
+frontend/apps/*/dist/
+.m2repo/
+.corepack/
+.pnpm-store/
+.tmp/
+
+# Node
+frontend/node_modules/
+frontend/apps/*/node_modules/
+frontend/packages/*/node_modules/
+frontend/**/.vite/
+
+# Environment and secrets
+.env
+*.local
+
+# IDE / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/

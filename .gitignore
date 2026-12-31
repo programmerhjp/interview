@@ -5,6 +5,9 @@ frontend/apps/*/dist/
 .corepack/
 .pnpm-store/
 .tmp/
+followup-desk-images.tar
+followup-desk-images.tar.gz
+followup-desk-server-bundle.tar.gz
 
 # Node
 frontend/node_modules/

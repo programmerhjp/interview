@@ -124,6 +124,8 @@ public class PatientTaskService {
                     submission.getId(),
                     submission.getTaskId(),
                     task == null ? null : task.getTitle(),
+                    task == null ? null : task.getTaskType(),
+                    task == null ? null : readJson(task.getFormSchemaJsonb()),
                     submission.getSubmittedAt(),
                     readJson(submission.getAnswersJsonb()),
                     submission.getFreeText(),

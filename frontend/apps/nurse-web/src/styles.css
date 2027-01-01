@@ -1,0 +1,80 @@
+:root {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  color: #1f2937;
+  background: #f4f7fb;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  --app-blue: #1f5fbf;
+  --app-pale-blue: #eef4ff;
+  --app-border: #e5ebf3;
+  --app-muted: #6b7a90;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  min-height: 100%;
+  margin: 0;
+}
+
+body {
+  background: #f4f7fb;
+}
+
+a {
+  color: inherit;
+}
+
+.page-container {
+  padding: 20px 24px 28px;
+}
+
+.page-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.page-heading h1 {
+  margin: 0 0 6px;
+  color: #172b4d;
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.page-heading p {
+  margin: 0;
+  color: var(--app-muted);
+  line-height: 1.6;
+}
+
+.muted {
+  color: var(--app-muted);
+}
+
+.compliance-text {
+  color: #7b8798;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 14px;
+  color: #20314a;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.error-text {
+  color: #c45656;
+}

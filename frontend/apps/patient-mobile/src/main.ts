@@ -1,12 +1,14 @@
 import { createApp } from 'vue'
-import { Button as VanButton, Cell as VanCell, CellGroup as VanCellGroup } from 'vant'
+import Vant from 'vant'
 import 'vant/lib/index.css'
+import { configureApi } from '@followup/shared'
 import App from './App.vue'
 import { router } from './router'
+import './styles.css'
+
+configureApi({ loginPath: '/m/login' })
 
 createApp(App)
-  .use(VanButton)
-  .use(VanCell)
-  .use(VanCellGroup)
+  .use(Vant)
   .use(router)
   .mount('#app')

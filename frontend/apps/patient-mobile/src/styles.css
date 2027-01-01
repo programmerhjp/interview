@@ -1,0 +1,58 @@
+:root {
+  font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  color: #1f2937;
+  background: #e8eef6;
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+  margin: 0;
+  background: #e8eef6;
+}
+
+#app {
+  position: relative;
+  max-width: 480px;
+  min-height: 100vh;
+  margin: 0 auto;
+  background: #f7f8fa;
+  box-shadow: 0 0 24px rgba(29, 55, 88, 0.08);
+}
+
+.patient-page {
+  min-height: 100vh;
+  padding: 16px 14px 86px;
+  background: #f7f8fa;
+}
+
+.patient-page.no-tabbar {
+  padding-bottom: 30px;
+}
+
+.patient-tabbar.van-tabbar--fixed {
+  right: auto;
+  left: 50%;
+  width: 100%;
+  max-width: 480px;
+  transform: translateX(-50%);
+  border-top: 1px solid #eaf0f6;
+}
+
+.compliance-footer {
+  margin: 18px 4px 0;
+  color: #98a6b7;
+  font-size: 11px;
+  line-height: 1.7;
+  text-align: center;
+}
+
+.patient-muted {
+  color: #8897a9;
+}

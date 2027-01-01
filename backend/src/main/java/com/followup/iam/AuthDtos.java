@@ -21,7 +21,14 @@ public final class AuthDtos {
             String displayName,
             String role,
             Long orgId,
-            boolean demoEnabled
+            boolean demoEnabled,
+            boolean roleSwitchEnabled
+    ) {
+    }
+
+    public record SessionResponse(
+            boolean authenticated,
+            AuthMeResponse user
     ) {
     }
 

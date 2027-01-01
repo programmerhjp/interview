@@ -6,6 +6,9 @@ export default defineConfig({
   plugins: [vue()],
   server: {
     port: 5174,
+    watch: {
+      ignored: ['**/.*.tmpdir/**', '**/.tmp/**']
+    },
     proxy: {
       '/api': 'http://localhost:8080'
     }

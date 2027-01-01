@@ -53,6 +53,7 @@ public class SecurityConfig {
                                 "/api/v1/health",
                                 "/api/v1/auth/staff/login",
                                 "/api/v1/auth/patient/login",
+                                "/api/v1/auth/session",
                                 "/api/v1/demo/switch-role",
                                 "/error",
                                 "/v3/api-docs/**",

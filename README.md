@@ -1,4 +1,4 @@
-# 随访工作台（FollowUp Desk）— Day 1 M0
+# 随访工作台（FollowUp Desk）— Day 1–2 M0
 
 智能随访系统试题三的 Day 1 垂直切片：Spring Boot + PostgreSQL + Vue 3 + Nginx。
 
@@ -64,6 +64,14 @@ pnpm build:patient
 产物在：
 - `frontend/apps/nurse-web/dist`
 - `frontend/apps/patient-mobile/dist`
+
+开发调试（需先启动本机后端 8080）：
+
+```powershell
+cd frontend
+pnpm --filter nurse-web dev     # http://127.0.0.1:5173/
+pnpm --filter patient-mobile dev # http://127.0.0.1:5174/m/
+```
 
 ### Docker Compose
 
@@ -166,13 +174,14 @@ docker compose down -v
 
 `POST /api/v1/demo/switch-role` 仅存在于 `demo` profile，并由 `DEMO_ROLE_SWITCH_ENABLED` 显式控制。
 
-## Day 1 接口
+## 接口
 
 - `GET /api/v1/health`
 - `POST /api/v1/auth/staff/login`
 - `POST /api/v1/auth/patient/login`
 - `POST /api/v1/auth/logout`
 - `GET /api/v1/auth/me`
+- `GET /api/v1/auth/session`（公开会话探测，始终 200；未登录返回 `authenticated:false`）
 - `POST /api/v1/demo/switch-role`（demo）
 - `POST /api/v1/demo/reset`（demo，已登录医护）
 - `POST /api/v1/staff/plans`
@@ -195,6 +204,10 @@ OpenAPI：`/v3/api-docs`，Swagger UI：`/swagger-ui.html`（当前只用于开�
 - 患者提交时抽取 `TEMP / BP_SYS / BP_DIA / WEIGHT / PAIN_SCORE` 到 `patient_observation`。
 - Day 1 真实 AI 调用未实现；提交事务后调用 `AsyncAiDispatcher` 占位实现，只写日志。
 - 演示种子中的“赵国庆”带预置 AI 样例，明确标记 `"demoSample": true`；它用于 Day 1 `review-ai` 接口验证，不是真实模型产出。
+- Day 2 已补齐 `@followup/shared`、医护端与患者端全部 P0 页面；AI 契约统一为全大写：`priority`（`HIGH / MEDIUM / LOW`）、`suggested_action`（`PHONE_VERIFY / OBSERVE / ESCALATE_TO_DOCTOR`）、`rejectReason` 四值校验。
+- `EpisodeListItem` 已补 `diagnosisTag`；`PatientHistoryItem` 与病例详情 `task` 均带 `taskType`、`formSchema`，供共用答案渲染器复用。
+- `AuthMeResponse` 拆分 `demoEnabled`（是否激活 `demo` profile）与 `roleSwitchEnabled`（是否允许演示角色切换）。
+- `newIdempotencyKey()` 采用 `crypto.randomUUID` → `crypto.getRandomValues` → 时间戳 + `Math.random` 三级兜底，兼容非 HTTPS 公网 HTTP 手机提交。
 - 默认使用同源 Session；M0 为简化演示关闭 CSRF，且当前无 HTTPS。只允许虚构数据，不作为生产安全基线。
 - `afterCommit + @Async` 尚未提供重启恢复；Day 3 接入真实 AI 时需要补 `ai_status = PENDING` 的补偿扫描。
 
@@ -225,3 +238,30 @@ docker compose -f docker-compose.server.yml ps
 ```
 
 服务器方案不包含 `build`，完全依赖已导入的本地镜像。
+
+### Day 2 更新部署（已有服务器环境）
+
+1. 本地重新构建并验证：
+
+```powershell
+cd C:\Users\hanjp\日常\interview\followup-desk
+docker compose build app
+docker compose up -d --force-recreate app nginx
+docker save -o followup-desk-images.tar nginx:stable-alpine postgres:16-alpine followup-desk-app:latest
+```
+
+2. 将 `followup-desk-images.tar`、`followup-desk-server-bundle.tar.gz` 上传到服务器。
+
+3. 服务器端加载镜像并覆盖静态文件与 Nginx 配置（`.env` 不会被包覆盖）：
+
+```bash
+cd /opt/followup-desk
+docker load -i followup-desk-images.tar
+tar -xzf followup-desk-server-bundle.tar.gz -C /opt/followup-desk
+docker compose -f docker-compose.server.yml up -d --force-recreate app nginx
+docker compose -f docker-compose.server.yml ps
+curl -s http://127.0.0.1:18080/api/v1/health
+curl -I http://127.0.0.1:18080/m
+```
+
+4. 浏览器打开医护端后点击“重置演示数据”，让新的 AI 样例与种子数据在当前演示库生效；随后验证 `/swagger-ui/index.html` 返回 404、`/m` 相对跳转正常、手机 HTTP 提交正常。

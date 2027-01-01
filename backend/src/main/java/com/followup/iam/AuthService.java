@@ -9,6 +9,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -29,6 +31,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final SecurityContextRepository securityContextRepository;
     private final boolean roleSwitchEnabled;
+    private final boolean demoEnabled;
 
     public AuthService(
             StaffUserMapper staffUserMapper,
@@ -36,6 +39,7 @@ public class AuthService {
             PatientMapper patientMapper,
             PasswordEncoder passwordEncoder,
             SecurityContextRepository securityContextRepository,
+            Environment environment,
             @Value("${app.demo.role-switch-enabled:false}") boolean roleSwitchEnabled
     ) {
         this.staffUserMapper = staffUserMapper;
@@ -44,6 +48,7 @@ public class AuthService {
         this.passwordEncoder = passwordEncoder;
         this.securityContextRepository = securityContextRepository;
         this.roleSwitchEnabled = roleSwitchEnabled;
+        this.demoEnabled = environment.acceptsProfiles(Profiles.of("demo"));
     }
 
     public AuthDtos.AuthMeResponse loginStaff(
@@ -141,6 +146,7 @@ public class AuthService {
                 principal.getDisplayName(),
                 principal.getRole(),
                 principal.getOrgId(),
+                demoEnabled,
                 roleSwitchEnabled
         );
     }

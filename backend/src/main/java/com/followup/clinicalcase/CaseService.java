@@ -29,6 +29,12 @@ public class CaseService {
 
     private static final Set<String> ACTIONS = Set.of("CONTACTED", "NO_ANSWER", "RESCHEDULED", "CLOSED");
     private static final Set<String> AI_DECISIONS = Set.of("CONFIRMED", "REJECTED");
+    private static final Set<String> REJECT_REASONS = Set.of(
+            "FALSE_POSITIVE",
+            "MISSED_SYMPTOM",
+            "INACCURATE_SUMMARY",
+            "IRRELEVANT_EVIDENCE"
+    );
 
     private final FollowupCaseMapper caseMapper;
     private final CareEpisodeMapper episodeMapper;
@@ -164,14 +170,21 @@ public class CaseService {
             throw ApiException.badRequest("decision 只支持 CONFIRMED / REJECTED");
         }
         String rejectReason = request.rejectReason() == null ? null : request.rejectReason().trim();
-        if ("REJECTED".equals(decision) && (rejectReason == null || rejectReason.isBlank())) {
-            throw ApiException.badRequest("驳回 AI 建议必须填写 rejectReason");
-        }
-        if (rejectReason != null && rejectReason.length() > 64) {
-            throw ApiException.badRequest("rejectReason 长度不能超过 64");
+        if ("REJECTED".equals(decision)) {
+            if (rejectReason == null || rejectReason.isBlank()) {
+                throw ApiException.badRequest("驳回 AI 建议必须填写 rejectReason");
+            }
+            rejectReason = rejectReason.toUpperCase();
+            if (!REJECT_REASONS.contains(rejectReason)) {
+                throw ApiException.badRequest(
+                        "rejectReason 只支持 FALSE_POSITIVE / MISSED_SYMPTOM / INACCURATE_SUMMARY / IRRELEVANT_EVIDENCE"
+                );
+            }
+        } else {
+            rejectReason = null;
         }
         followupCase.setAiReviewStatus(decision);
-        followupCase.setAiRejectReason("REJECTED".equals(decision) ? rejectReason : null);
+        followupCase.setAiRejectReason(rejectReason);
         followupCase.setUpdatedAt(clock.instant());
         caseMapper.updateById(followupCase);
         auditService.log(actor, "AI_REVIEW", "CASE", caseId, Map.of(
@@ -239,6 +252,8 @@ public class CaseService {
         Map<String, Object> map = new LinkedHashMap<>();
         map.put("id", task.getId());
         map.put("nodeCode", task.getNodeCode());
+        map.put("taskType", task.getTaskType());
+        map.put("formSchema", readJson(task.getFormSchemaJsonb()));
         map.put("title", task.getTitle());
         map.put("status", task.getStatus());
         return map;

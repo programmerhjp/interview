@@ -55,6 +55,7 @@ public final class CaseDtos {
             String patientName,
             String phoneMasked,
             String deptName,
+            String diagnosisTag,
             LocalDate dischargeDate,
             String status,
             Long primaryNurseId,

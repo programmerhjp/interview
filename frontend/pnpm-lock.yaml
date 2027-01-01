@@ -10,6 +10,9 @@ importers:
 
   apps/nurse-web:
     dependencies:
+      '@followup/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       element-plus:
         specifier: ^2.9.0
         version: 2.14.10(vue@3.5.48(typescript@5.7.3))
@@ -35,6 +38,9 @@ importers:
 
   apps/patient-mobile:
     dependencies:
+      '@followup/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       vant:
         specifier: ^4.9.15
         version: 4.10.2(vue@3.5.48(typescript@5.7.3))

@@ -67,13 +67,13 @@ public class DemoSeedService {
 
     private static final String AI_SAMPLE_RESULT = """
             {
-              "priority": "high",
+              "priority": "HIGH",
               "needs_followup": true,
               "summary": "患者自述夜间胸闷、气短、睡眠差，白天精神不佳，需人工电话核实。",
               "evidence": [
                 { "quote": "晚上总觉得胸口闷喘不过气，睡不好" }
               ],
-              "suggested_action": "phone_verify",
+              "suggested_action": "PHONE_VERIFY",
               "demoSample": true
             }
             """;

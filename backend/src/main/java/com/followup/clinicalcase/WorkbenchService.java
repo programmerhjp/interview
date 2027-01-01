@@ -193,6 +193,7 @@ public class WorkbenchService {
                     patient.getName(),
                     patient.getPhoneMasked(),
                     episode.getDeptName(),
+                    episode.getDiagnosisTag(),
                     episode.getDischargeDate(),
                     episode.getStatus(),
                     episode.getPrimaryNurseId(),

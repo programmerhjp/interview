@@ -48,6 +48,8 @@ public final class TaskDtos {
             Long submissionId,
             Long taskId,
             String taskTitle,
+            String taskType,
+            JsonNode formSchema,
             Instant submittedAt,
             JsonNode answers,
             String freeText,
